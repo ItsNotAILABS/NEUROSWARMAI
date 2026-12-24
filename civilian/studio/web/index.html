@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>NeuroSwarm Studio</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">N</span><div>NEUROSWARM <strong>STUDIO</strong><small>MEDINA LABS</small></div></div><div class="topstatus"><span class="dot"></span> Local workspace <span class="pill">OFFLINE</span></div></header>
+<div class="shell">
+<aside class="sidebar">
+<div class="nav-label">WORKSPACE</div>
+<nav aria-label="Workspace">
+<button class="nav active" data-page="bench" aria-current="page"><span class="nav-icon">⌁</span> Robotics bench</button>
+<button class="nav" data-page="lab"><span class="nav-icon">▦</span> Intelligence lab</button>
+<button class="nav" data-page="fleet"><span class="nav-icon">▤</span> Fleet records</button>
+<button class="nav" data-page="integrity"><span class="nav-icon">◇</span> Service evidence</button>
+</nav>
+<div class="sidebar-bottom"><div class="dotline"><span class="dot"></span>Local runtime</div><p>Aircraft not connected<br>Blockchain not connected</p><small>Studio 0.1 · Civilian workspace</small></div>
+</aside>
+<main>
+<section id="bench" class="page">
+<div class="heading"><div><h1>Robotics bench</h1><p>Inspect recorded test fixtures before using a separate hardware validation process.</p></div><span class="tag amber">SYNTHETIC DATA</span></div>
+<div class="panel controls"><div><label for="scenario">Test fixture</label><select id="scenario"><option value="complete">Complete record</option><option value="missing">Missing samples</option><option value="duplicate">Duplicate record</option><option value="malformed">Malformed reading</option></select></div><div><label for="benchSeed">Seed</label><input id="benchSeed" type="number" min="0" max="4294967295" value="42"></div><div><label for="count">Samples</label><input id="count" type="number" min="12" max="240" value="48"></div><button id="runBench" class="primary">Run fixture</button></div>
+<div class="metrics"><article><label>Expected samples</label><strong id="bExpected">—</strong></article><article><label>Observed samples</label><strong id="bReceived">—</strong></article><article><label>Missing / duplicate</label><strong id="bMissing">—</strong></article><article><label>Invalid records</label><strong id="bInvalid">—</strong></article></div>
+<div class="panel graphPanel"><div class="panel-head"><div><h2>Fixture playback</h2><p>Normalized fictional instrument · unitless</p></div><span id="bStatus" class="tag">—</span></div><canvas id="benchCanvas" aria-label="Synthetic sample chart" role="img"></canvas><div class="graph-footer"><span><span class="legend mint"></span> Recorded samples</span><span><span class="legend amber"></span> Missing / invalid</span></div></div>
+<div class="panel"><div class="panel-head"><h2>Input-validation result</h2><button id="exportBench" class="secondary">Export JSON</button></div><p id="benchDescription"></p><p class="notice">This bench checks document format only. It does not model flight physics, vehicle conditions, or airworthiness.</p></div>
+<p id="benchError" class="error" role="alert"></p>
+</section>
+<section id="lab" class="page" hidden>
+<div class="heading"><div><h1>Intelligence lab</h1><p>Study emergent patterns in an independent virtual cellular world.</p></div><span class="tag amber">VIRTUAL ORGANISMS</span></div>
+<div class="panel controls"><div><label for="worldSeed">Seed</label><input id="worldSeed" type="number" min="0" max="4294967295" value="42"></div><div><label for="density">Initial density <span id="densityLabel">28%</span></label><input id="density" type="range" min="0" max="100" value="28"></div><div><label for="speed">Heartbeat interval</label><select id="speed"><option value="250">250 ms</option><option value="500">500 ms</option><option value="873" selected>873 ms</option><option value="1500">1,500 ms</option></select></div><button class="secondary" id="newWorld">New world</button></div>
+<div class="metrics"><article><label>Generation</label><strong id="wTick">0</strong></article><article><label>Living cells</label><strong id="wPop">0</strong></article><article><label>Binary entropy</label><strong id="wEntropy">0</strong></article><article><label>Births / deaths</label><strong id="wChanges">0 / 0</strong></article></div>
+<div class="workspace-grid"><div class="panel worldPanel"><div class="panel-head"><div><h2>Virtual world</h2><p>Fixed-boundary cellular automaton · B3/S23</p></div><span class="tag" id="worldState">PAUSED</span></div><canvas id="worldCanvas" role="img" aria-label="Grid of abstract virtual cells"></canvas><div class="actionbar"><button id="playWorld" class="primary">Run</button><button id="stepWorld" class="secondary">Step</button><button id="resetWorld" class="secondary">Reset</button><button id="exportWorld" class="secondary">Export experiment</button></div><p id="worldHint">Click a cell before the first generation to edit the initial state.</p></div>
+<div class="panel history"><div class="panel-head"><h2>Population history</h2></div><canvas id="historyCanvas" role="img" aria-label="Population over generations"></canvas><p>Cell states evolve from local mathematical rules. They are not aircraft, forecasts, or commands.</p><div class="rule"><span>Birth</span><strong>3 neighbors</strong></div><div class="rule"><span>Survival</span><strong>2 or 3 neighbors</strong></div><div class="rule"><span>Boundary</span><strong>Fixed</strong></div></div></div>
+<div class="panel inputpanel"><div class="panel-head"><div><h2>Experiment replay</h2><p>Recompute a saved virtual-world experiment and verify its final state.</p></div></div><label for="worldReceipt">Exported experiment JSON</label><input id="worldReceipt" type="file" accept=".json,application/json"><div class="actionbar"><button id="importWorld" class="secondary">Verify and replay</button></div><p id="replayResult" aria-live="polite"></p></div>
+<p id="worldError" class="error" role="alert"></p>
+</section>
+<section id="fleet" class="page" hidden>
+<div class="heading"><div><h1>Fleet records</h1><p>Import a NeuroSwarm maintenance ledger and verify its document history.</p></div><span class="tag">READ-ONLY</span></div>
+<div class="panel inputpanel"><label for="ledgerFile">Maintenance ledger (.json, up to 4 MiB)</label><input type="file" id="ledgerFile" accept=".json,application/json"><label for="ledgerHead">Independent expected head (optional)</label><input id="ledgerHead" type="text" spellcheck="false" maxlength="64" placeholder="64-character SHA-256 digest"><div class="actionbar"><button id="inspectLedger" class="primary">Verify and inspect</button><button id="clearLedger" class="secondary">Clear</button></div><p class="notice">The local server validates the source JSON without saving it. A matching hash chain is not aircraft certification.</p><p id="ledgerError" class="error" role="alert"></p></div>
+<div id="ledgerResult" hidden><div class="metrics"><article><label>Assets</label><strong id="lAssets">0</strong></article><article><label>Records</label><strong id="lRecords">0</strong></article><article><label>Dataset</label><strong id="lKind" class="sm">—</strong></article><article><label>Checkpoint</label><strong id="lChecked" class="sm">—</strong></article></div><div class="panel"><div class="panel-head"><h2>Asset documentation</h2><button id="exportLedger" class="secondary">Export report</button></div><div class="tablewrap"><table><thead><tr><th>Asset</th><th>Model</th><th>Inspections</th><th>Maintenance</th><th>Latest documentation</th></tr></thead><tbody id="ledgerRows"></tbody></table></div><p id="ledgerDigest" class="digest"></p></div></div>
+</section>
+<section id="integrity" class="page" hidden>
+<div class="heading"><div><h1>Service evidence</h1><p>Defensive artifact verification for local edge and blockchain service releases.</p></div><span class="tag">LOCAL VERIFY</span></div>
+<div class="workspace-grid"><div class="panel inputpanel"><h2>Artifact integrity</h2><label for="artifact">Select a software artifact</label><input type="file" id="artifact"><label for="artifactExpected">Expected SHA-256 checksum (optional)</label><input id="artifactExpected" type="text" maxlength="64" spellcheck="false" placeholder="Trusted publisher digest"><div class="actionbar"><button id="hashArtifact" class="primary">Calculate SHA-256</button><button id="clearArtifact" class="secondary">Clear</button></div><p class="notice">Files are hashed in your browser. No uploads, scans, or remote connections. Maximum size: 32 MiB.</p><p id="artifactError" class="error" role="alert"></p></div><div class="panel receipt"><h2>Evidence receipt</h2><div id="artifactEmpty" class="empty">Select an artifact to produce a local integrity receipt.</div><div id="artifactResult" hidden><span id="aStatus" class="tag"></span><p id="aName"></p><label>SHA-256</label><p id="aDigest" class="digest"></p><div class="rule"><span>External identity</span><strong>Not verified</strong></div><div class="rule"><span>Blockchain anchor</span><strong>Not submitted</strong></div><button id="exportArtifact" class="secondary">Export evidence JSON</button></div></div></div>
+<div class="panel"><div class="panel-head"><h2>Service boundaries</h2></div><table><tbody><tr><th>Cyber defense</th><td>Local checksum comparison</td><td><span class="tag mint">WORKING</span></td></tr><tr><th>Edge environment</th><td>Portable artifact receipts</td><td><span class="tag mint">LOCAL</span></td></tr><tr><th>Blockchain</th><td>Exportable hash evidence, no on-chain transaction</td><td><span class="tag amber">NOT CONNECTED</span></td></tr></tbody></table></div>
+</section>
+</main>
+</div>
+<script type="module" src="/app.mjs"></script>
+</body>
+</html>

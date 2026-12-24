@@ -84,3 +84,9 @@ OS access permissions. There is no encryption or user authentication.
 
 The report intentionally presents documentation counts and recorded inspection
 outcomes only; it cannot certify, approve, dispatch or control aircraft.
+
+## Studio viewer
+
+The independent [NeuroSwarm Studio](../studio/README.md) provides a local
+read-only browser viewer for this ledger, including optional checkpoint
+verification and report export.
