@@ -51,7 +51,7 @@ class StudioTests(unittest.TestCase):
             conn.close()
 
     def test_index_assets_and_status(self):
-        for path in ("/", "/styles.css", "/app.mjs", "/engines.mjs"):
+        for path in ("/", "/styles.css", "/app.mjs", "/engines.mjs", "/archive.mjs", "/manifest.mjs"):
             status, body, headers = self.request("GET",path)
             self.assertEqual(status,200)
             self.assertTrue(body)

@@ -1,5 +1,5 @@
 // Deterministic, offline educational fixtures. No aircraft command interface.
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 export const BENCH_SCENARIOS = ["complete", "missing", "duplicate", "malformed"];
 export const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
 

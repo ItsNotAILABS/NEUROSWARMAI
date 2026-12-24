@@ -18,6 +18,8 @@ FILES = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.mjs": ("app.mjs", "text/javascript; charset=utf-8"),
     "/engines.mjs": ("engines.mjs", "text/javascript; charset=utf-8"),
+    "/archive.mjs": ("archive.mjs", "text/javascript; charset=utf-8"),
+    "/manifest.mjs": ("manifest.mjs", "text/javascript; charset=utf-8"),
 }
 MAX_LEDGER_UPLOAD = 4 * 1024 * 1024
 POLICY = (
@@ -28,7 +30,7 @@ POLICY = (
 
 
 class StudioHandler(BaseHTTPRequestHandler):
-    server_version = "NeuroSwarmStudio/0.1"
+    server_version = "NeuroSwarmStudio/0.2"
     sys_version = ""
 
     def _send(self, status, body, content_type):

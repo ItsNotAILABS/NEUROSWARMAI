@@ -1,5 +1,7 @@
 import {makeBenchFixture, inspectFixture, makeWorld, stepWorld, toggleCell, worldMetrics,
   makeEvidence, virtualReceipt, replayVirtualReceipt, MAX_ARTIFACT_BYTES} from "./engines.mjs";
+import {ARCHIVE_LIMIT,saveExperiment,listExperiments,loadExperiment,deleteExperiment} from "./archive.mjs";
+import {buildManifest,validateManifest,compareManifests} from "./manifest.mjs";
 const $=id=>document.getElementById(id);
 const set=(id,value)=>{$(id).textContent=String(value)};
 const number=id=>$(id).value.trim()===""?NaN:Number($(id).value);
@@ -8,6 +10,7 @@ const label=(id,txt,type="")=>{set(id,txt);$(id).className="tag"+(type?" "+type:
 const css={mint:"#a0f1cf",amber:"#f5c579",grid:"#23333b",muted:"#92a5ad"};
 let bench=null,world=null,initial=null,history=[],timer=null,ledger=null,artifact=null;
 let page="bench",ledgerRequest=0,artifactRequest=0;
+let archive=[],archiveBusy=false,manifestResult=null,manifestBusy=false;
 const MAX_LEDGER_FILE=4*1024*1024;
 
 function download(name,data){
@@ -193,6 +196,148 @@ async function hashArtifact(){
   }catch(err){if(request===artifactRequest)notice("artifactError",err)}
   finally{if(request===artifactRequest)$("hashArtifact").disabled=false}
 }
+function applyReplay(result){
+  stopWorld();initial=copyWorld(result.initial);world=copyWorld(result.current);history=result.history;
+  $("worldSeed").value=initial.seed;$("density").value=initial.density*100;
+  set("densityLabel",Math.round(initial.density*100)+"%");
+  renderWorld();
+}
+function appendCell(row,value){
+  const td=document.createElement("td");td.textContent=String(value);row.appendChild(td);return td;
+}
+function actionButton(text,handler){
+  const b=document.createElement("button");b.className="secondary row-action";b.textContent=text;
+  b.addEventListener("click",handler);return b;
+}
+function renderArchive(){
+  set("archiveCount",archive.length+" / "+ARCHIVE_LIMIT);
+  const rows=$("archiveRows");rows.replaceChildren();
+  const previousA=$("compareA").value,previousB=$("compareB").value;
+  for(const selector of ["compareA","compareB"]){
+    const select=$(selector);select.replaceChildren(new Option("Choose experiment",""));
+    for(const a of archive)select.append(new Option(a.title,a.id));
+  }
+  for(const [id,previous] of [["compareA",previousA],["compareB",previousB]]){
+    if(archive.some(a=>a.id===previous))$(id).value=previous;
+  }
+  $("compareRuns").disabled=archive.length<2;
+  if(!archive.length){const row=document.createElement("tr"),td=appendCell(row,"No saved experiments.");td.colSpan=4;rows.append(row)}
+  for(const item of archive){
+    const row=document.createElement("tr");
+    const name=appendCell(row,item.title),time=document.createElement("small");
+    time.textContent=item.saved_at;time.className="saved-at";name.append(time);
+    appendCell(row,item.receipt.ticks);appendCell(row,item.receipt.metrics.population);
+    const actions=appendCell(row,"");actions.className="archive-actions";
+    actions.append(
+      actionButton("Open",()=>withArchive(async()=>{
+        const {replay}=await loadExperiment(item.id);
+        applyReplay(replay);window.scrollTo(0,0);
+        set("archiveStatus","Verified and reopened "+item.title+".");
+      })),
+      actionButton("Export",()=>withArchive(async()=>{
+        const {item:checked}=await loadExperiment(item.id);
+        download("neuroswarm-virtual-experiment.json",checked.receipt);
+        set("archiveStatus","Verified experiment exported.");
+      })),
+      actionButton("Delete",()=>{if(window.confirm("Delete this saved experiment from this browser?"))withArchive(async()=>{
+        await deleteExperiment(item.id);$("comparePanel").hidden=true;
+        await refreshArchive();set("archiveStatus","Saved experiment deleted.");
+      })})
+    );
+    rows.append(row);
+  }
+}
+async function refreshArchive(){
+  archive=await listExperiments();renderArchive();
+}
+async function withArchive(fn){
+  if(archiveBusy)return;
+  archiveBusy=true;notice("archiveError","");$("saveExperiment").disabled=true;
+  $("refreshArchive").disabled=true;
+  try{await fn()}catch(err){notice("archiveError",err)}
+  finally{
+    archiveBusy=false;$("saveExperiment").disabled=false;$("refreshArchive").disabled=false;
+  }
+}
+async function saveCurrentExperiment(){
+  await withArchive(async()=>{
+    stopWorld();
+    const title=$("experimentName").value;
+    const receipt=await virtualReceipt(copyWorld(initial),copyWorld(world));
+    const saved=await saveExperiment(title,receipt);
+    $("experimentName").value="";await refreshArchive();
+    set("archiveStatus","Saved and verified "+saved.title+".");
+  });
+}
+async function compareExperiments(){
+  $("comparePanel").hidden=true;
+  await withArchive(async()=>{
+    const a=$("compareA").value,b=$("compareB").value;
+    if(!a||!b||a===b)throw new Error("Choose two different saved experiments.");
+    const [x,y]=await Promise.all([loadExperiment(a),loadExperiment(b)]);
+    const ra=x.item.receipt,rb=y.item.receipt,ma=ra.metrics,mb=rb.metrics;
+    set("compareTitleA",x.item.title);set("compareTitleB",y.item.title);
+    const rows=$("compareRows");rows.replaceChildren();
+    const metrics=[
+      ["Seed",ra.seed,rb.seed],["Generations",ra.ticks,rb.ticks],
+      ["Initial population",x.replay.history[0],y.replay.history[0]],
+      ["Final population",ma.population,mb.population],
+      ["Final entropy",ma.entropy.toFixed(3),mb.entropy.toFixed(3)],
+      ["Final births / deaths",ma.births+" / "+ma.deaths,mb.births+" / "+mb.deaths],
+      ["Replay check","MATCH","MATCH"]
+    ];
+    for(const metric of metrics){const row=document.createElement("tr");metric.forEach(v=>appendCell(row,v));rows.append(row)}
+    set("compareNotice","Final cell hashes "+(ra.final_sha256===rb.final_sha256?"match.":"differ.")+
+      " Both runs were independently replayed from their initial state.");
+    $("comparePanel").hidden=false;
+  });
+}
+function renderManifest(data){
+  manifestResult=data;$("exportManifest").disabled=false;$("manifestTable").hidden=false;
+  const rows=$("manifestRows");rows.replaceChildren();
+  if(data.schema==="neuroswarm.release-manifest.v1"){
+    label("manifestStatus","BUILT","mint");
+    set("manifestSummary",data.entries.length+" artifacts hashed locally. No expected manifest was compared.");
+    for(const e of data.entries){
+      const row=document.createElement("tr");appendCell(row,e.name);
+      appendCell(row,e.bytes.toLocaleString());appendCell(row,e.sha256).className="digest-cell";rows.append(row);
+    }
+  }else{
+    const match=data.status==="MATCH";label("manifestStatus",data.status,match?"mint":"amber");
+    const tally={MATCH:0,MISMATCH:0,MISSING:0,UNEXPECTED:0};
+    for(const e of data.entries){
+      tally[e.status]++;const row=document.createElement("tr");
+      appendCell(row,e.name);appendCell(row,e.observed?e.observed.bytes.toLocaleString():"—");
+      appendCell(row,e.status).className=e.status==="MATCH"?"ok-text":"warning-text";rows.append(row);
+    }
+    set("manifestSummary",tally.MATCH+" match · "+tally.MISMATCH+" mismatch · "+
+      tally.MISSING+" missing · "+tally.UNEXPECTED+" unexpected");
+  }
+}
+function clearManifestResult(){
+  manifestResult=null;$("exportManifest").disabled=true;$("manifestTable").hidden=true;
+  label("manifestStatus","NOT RUN");notice("manifestError","");set("manifestSummary","");
+}
+async function runManifest(compare){
+  if(manifestBusy)return;manifestBusy=true;manifestResult=null;
+  $("buildManifest").disabled=true;$("verifyManifest").disabled=true;$("exportManifest").disabled=true;
+  $("manifestArtifacts").disabled=true;$("expectedManifest").disabled=true;
+  $("manifestTable").hidden=true;notice("manifestError","");set("manifestSummary","");
+  label("manifestStatus","HASHING");
+  try{
+    let expected=null;
+    if(compare){
+      const file=$("expectedManifest").files[0];
+      if(!file)throw new Error("Select a previously trusted manifest JSON file.");
+      if(file.size>64*1024)throw new Error("Manifest exceeds 64 KiB.");
+      expected=validateManifest(JSON.parse(await file.text()));
+    }
+    const observed=await buildManifest($("manifestArtifacts").files);
+    renderManifest(compare?compareManifests(expected,observed):observed);
+  }catch(err){label("manifestStatus","NOT RUN");notice("manifestError",err)}
+  finally{manifestBusy=false;$("buildManifest").disabled=false;$("verifyManifest").disabled=false;
+    $("manifestArtifacts").disabled=false;$("expectedManifest").disabled=false}
+}
 async function importWorld(){
   stopWorld();$("importWorld").disabled=true;notice("worldError","");set("replayResult","");
   try{
@@ -200,10 +345,7 @@ async function importWorld(){
     if(file.size>256*1024)throw new Error("Experiment receipt exceeds 256 KiB.");
     const decoded=JSON.parse(await file.text());
     const result=await replayVirtualReceipt(decoded);
-    stopWorld();initial=copyWorld(result.initial);world=copyWorld(result.current);history=result.history;
-    $("worldSeed").value=initial.seed;$("density").value=initial.density*100;
-    set("densityLabel",Math.round(initial.density*100)+"%");
-    renderWorld();set("replayResult","Replay matched all recorded final cells, checksums and metrics.");
+    applyReplay(result);set("replayResult","Replay matched all recorded final cells, checksums and metrics.");
   }catch(err){notice("worldError",err)}
   finally{$("importWorld").disabled=false}
 }
@@ -231,6 +373,14 @@ $("resetWorld").addEventListener("click",()=>{stopWorld();notice("worldError",""
 $("speed").addEventListener("change",()=>{if(timer!==null){stopWorld();startWorld()}});
 $("exportWorld").addEventListener("click",exportWorld);
 $("importWorld").addEventListener("click",importWorld);
+$("saveExperiment").addEventListener("click",saveCurrentExperiment);
+$("refreshArchive").addEventListener("click",()=>withArchive(refreshArchive));
+$("compareRuns").addEventListener("click",compareExperiments);
+$("buildManifest").addEventListener("click",()=>runManifest(false));
+$("verifyManifest").addEventListener("click",()=>runManifest(true));
+$("manifestArtifacts").addEventListener("change",clearManifestResult);
+$("expectedManifest").addEventListener("change",clearManifestResult);
+$("exportManifest").addEventListener("click",()=>{if(manifestResult)download(manifestResult.schema==="neuroswarm.release-manifest.v1"?"neuroswarm-release-manifest.json":"neuroswarm-release-verification.json",manifestResult)});
 $("worldCanvas").addEventListener("click",ev=>{
   if(world.tick!==0||timer!==null)return;
   const rect=ev.currentTarget.getBoundingClientRect(),x=Math.floor((ev.clientX-rect.left)/rect.width*world.width),
@@ -244,4 +394,4 @@ $("hashArtifact").addEventListener("click",hashArtifact);$("clearArtifact").addE
 $("exportArtifact").addEventListener("click",()=>{if(artifact)download("neuroswarm-service-evidence.json",artifact)});
 window.addEventListener("resize",()=>{if(page==="bench")plotBench();if(page==="lab")renderWorld()});
 window.addEventListener("pagehide",stopWorld);
-runBench();newWorld();
+runBench();newWorld();withArchive(refreshArchive);
