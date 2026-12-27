@@ -1,4 +1,4 @@
-# NeuroSwarm Studio 0.2 — Civilian local alpha
+# NeuroSwarm Studio 0.3 — Civilian browser alpha
 
 A working, self-contained browser application for civilian robotics document
 fixtures, virtual collective behavior research, maintenance record inspection,
@@ -20,13 +20,22 @@ external model providers, hosting account, or network setup are required.
 Stop the local server with Ctrl+C. Studio is not exposed on your LAN or the
 public Internet.
 
+## Static HTTPS preview
+The `web/` folder is a standalone, dependency-free website. The same browser
+engines run in the loopback workspace and an HTTPS static preview; no server
+functions or external API credentials are needed. The Vercel configuration
+restricts outgoing connections and disables indexing. Browser Web Crypto
+requires HTTPS or a trusted loopback origin. Preview archives are scoped to that
+browser origin; export experiments before moving between preview URLs.
+Only the `web/` folder is deployed, not the rest of the repository.
+
 ## Workspaces
 
 | Workspace | Actual implementation | Evidence boundary |
 |---|---|---|
 | Robotics bench | Deterministic synthetic normalized records; complete, missing, duplicate and malformed document-test fixtures; interactive chart, JSON export | **SYNTHETIC** — document-validation tests, not physical flight simulation or a hardware acceptance test |
 | Intelligence lab | Abstract, finite Game of Life cellular world; configurable seed/density/heartbeat; edit initial symbols, run/pause/step/reset; population, entropy and changes; exported initial and final cells; import and independently replay up to 2,000 generations; explicit browser-local experiment archive and replay-verified comparison | **SYNTHETIC** — emergent virtual patterns, not aircraft positions, trajectories, mission planning or a trained model |
-| Fleet records | Imports up to 4 MiB of the existing maintenance ledger and uses its Python implementation for strict JSON/schema/hash-chain verification; optional independent checkpoint; report download | **LOCAL, READ-ONLY** — operator documentation is not independent evidence or airworthiness certification |
+| Fleet records | Imports up to 4 MiB of the existing maintenance ledger and uses a browser-local strict JSON/schema/hash-chain verifier compatible with Python; optional independent checkpoint; synthetic sample and report download | **LOCAL, READ-ONLY** — operator documentation is not independent evidence or airworthiness certification |
 | Service evidence | Browser-local SHA-256 artifact hashes, optional known checksum comparison, portable JSON; independent headless Python CLI; multi-file local release manifest verification | **LOCAL** — no active security scanning, external identity verification, chain submission, edge dispatch or provider connection |
 
 The virtual lab has 44 × 26 = 1,144 abstract cells. The default 873 ms
@@ -90,8 +99,7 @@ does not establish publisher identity, code safety, or blockchain inclusion.
 ## Data handling
 
 Files selected in Service evidence remain in browser memory and are never
-uploaded. The fleet ledger is sent only to the loopback Python process and is
-neither persisted nor logged. Data and experiments are in-memory by default; operators must explicitly save a virtual experiment to the local archive or download reports to retain them. No authentication,
+uploaded. The fleet ledger is verified entirely in the browser and is neither uploaded nor persisted. The optional local Python endpoint remains available to local clients. Data and experiments are in-memory by default; operators must explicitly save a virtual experiment to the local archive or download reports to retain them. No authentication,
 encryption at rest, multi-tenant deployment, external API, or hardware safety
 certification is provided. The server uses an exact static-file allowlist,
 origin/host checks, a restrictive CSP, request limits, and no CORS permissions.
@@ -121,7 +129,9 @@ verified replay, explicit archive save/reload/compare/open/delete, ledger import
 
 - `server.py`: local HTTP app, static assets and read-only ledger report endpoint.
 - `web/engines.mjs`: pure, deterministic fixture and virtual-world engines,
-  Web Crypto SHA-256 receipts and replay verification.
+  Web Crypto SHA-256 receipts, descriptive population history and replay verification.
+- `web/ledger.mjs`, `web/strict_json.mjs`: browser-only document verification, duplicate-key rejection and Python-compatible canonical digests.
+- `web/vercel.json`: static preview security headers.
 - `web/app.mjs`: responsive Studio controls, canvas visualization, local import
   and export.
 - `web/archive.mjs`: browser-local IndexedDB archive with replay validation.
@@ -130,3 +140,4 @@ verified replay, explicit archive save/reload/compare/open/delete, ledger import
 - `../maintenance_ledger/`: previously implemented independent document ledger.
 
 No existing CHIMERIA or drone-control subsystem is modified by this module.
+

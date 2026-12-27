@@ -51,7 +51,7 @@ class StudioTests(unittest.TestCase):
             conn.close()
 
     def test_index_assets_and_status(self):
-        for path in ("/", "/styles.css", "/app.mjs", "/engines.mjs", "/archive.mjs", "/manifest.mjs"):
+        for path in ("/", "/styles.css", "/app.mjs", "/engines.mjs", "/archive.mjs", "/manifest.mjs", "/ledger.mjs", "/strict_json.mjs"):
             status, body, headers = self.request("GET",path)
             self.assertEqual(status,200)
             self.assertTrue(body)
@@ -110,3 +110,4 @@ class StudioTests(unittest.TestCase):
                             "--expected","0"*64],capture_output=True,text=True)
         self.assertEqual(run.returncode,3)
         self.assertEqual(json.loads(run.stdout)["comparison"],"MISMATCH")
+

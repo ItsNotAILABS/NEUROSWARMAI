@@ -1,7 +1,9 @@
 import {makeBenchFixture, inspectFixture, makeWorld, stepWorld, toggleCell, worldMetrics,
-  makeEvidence, virtualReceipt, replayVirtualReceipt, MAX_ARTIFACT_BYTES} from "./engines.mjs";
+  makeEvidence, virtualReceipt, replayVirtualReceipt, historySummary, MAX_ARTIFACT_BYTES} from "./engines.mjs";
 import {ARCHIVE_LIMIT,saveExperiment,listExperiments,loadExperiment,deleteExperiment} from "./archive.mjs";
 import {buildManifest,validateManifest,compareManifests} from "./manifest.mjs";
+import {verifyLedgerJSON,makeSampleLedger,MAX_LEDGER_BYTES} from "./ledger.mjs";
+import {parseStrictJSON} from "./strict_json.mjs";
 const $=id=>document.getElementById(id);
 const set=(id,value)=>{$(id).textContent=String(value)};
 const number=id=>$(id).value.trim()===""?NaN:Number($(id).value);
@@ -11,7 +13,7 @@ const css={mint:"#a0f1cf",amber:"#f5c579",grid:"#23333b",muted:"#92a5ad"};
 let bench=null,world=null,initial=null,history=[],timer=null,ledger=null,artifact=null;
 let page="bench",ledgerRequest=0,artifactRequest=0;
 let archive=[],archiveBusy=false,manifestResult=null,manifestBusy=false;
-const MAX_LEDGER_FILE=4*1024*1024;
+
 
 function download(name,data){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
@@ -107,6 +109,7 @@ function renderWorld(){
   set("wEntropy",m.entropy.toFixed(3));set("wChanges",m.births+" / "+m.deaths);
   set("worldHint",m.tick===0?"Click a cell before the first generation to edit the initial state.":
     "Reset to edit or replay the original initial state. Export saves the initial and final state.");
+  const stats=historySummary(history);set("wRange",stats.minimum+" – "+stats.maximum);set("wAverage",stats.mean.toFixed(1));
   drawWorld();drawHistory();
 }
 function copyWorld(w){return {...w,cells:w.cells.slice()}}
@@ -137,23 +140,9 @@ async function exportWorld(){
 }
 function clearLedger(){
   ledgerRequest++;ledger=null;$("ledgerFile").value="";$("ledgerHead").value="";
-  $("ledgerResult").hidden=true;$("inspectLedger").disabled=false;notice("ledgerError","");
+  $("ledgerResult").hidden=true;$("inspectLedger").disabled=false;$("sampleLedger").disabled=false;notice("ledgerError","");
 }
-async function inspectLedger(){
-  const request=++ledgerRequest;ledger=null;$("ledgerResult").hidden=true;
-  $("inspectLedger").disabled=true;notice("ledgerError","");
-  try{
-    const file=$("ledgerFile").files[0];if(!file)throw new Error("Select a maintenance ledger.");
-    if(file.size>MAX_LEDGER_FILE)throw new Error("Studio supports ledger imports only up to 4 MiB.");
-    const expected=$("ledgerHead").value.trim()||null;
-    if(expected&&!/^[a-f0-9]{64}$/.test(expected))throw new Error("Expected head must be lowercase SHA-256 hex.");
-    const ledgerText=await file.text();
-    if(request!==ledgerRequest)return;
-    const response=await fetch("/api/ledger/report",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ledger_text:ledgerText,expected_head:expected})});
-    const data=await response.json();
-    if(request!==ledgerRequest)return;
-    if(!response.ok)throw new Error(data.error||"Request failed.");
+function renderLedger(data){
     ledger=data;
     set("lAssets",data.assets);set("lRecords",data.records);
     set("lKind",data.dataset_kind==="synthetic"?"SYNTHETIC":"OPERATOR DOCUMENTED");
@@ -171,8 +160,25 @@ async function inspectLedger(){
     if(!data.asset_documents.length){const tr=document.createElement("tr"),td=document.createElement("td");
       td.colSpan=5;td.textContent="No assets registered in this ledger.";tr.appendChild(td);rows.appendChild(tr)}
     $("ledgerResult").hidden=false;
+}
+async function inspectLedger(sample=false){
+  const request=++ledgerRequest;ledger=null;$("ledgerResult").hidden=true;
+  $("inspectLedger").disabled=true;$("sampleLedger").disabled=true;notice("ledgerError","");
+  try{
+    let source,expected=null;
+    if(sample){$("ledgerFile").value="";$("ledgerHead").value="";source=await makeSampleLedger()}
+    else{
+      const file=$("ledgerFile").files[0];if(!file)throw new Error("Select a maintenance ledger.");
+      if(file.size>MAX_LEDGER_BYTES)throw new Error("Studio supports ledger imports only up to 4 MiB.");
+      expected=$("ledgerHead").value.trim()||null;
+      if(expected&&(!/^[a-f0-9]{64}$/.test(expected)||expected.length!==64))throw new Error("Expected head must be lowercase SHA-256 hex.");
+      source=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+    }
+    const result=await verifyLedgerJSON(source,expected);
+    if(request!==ledgerRequest)return;
+    renderLedger(result);
   }catch(err){if(request===ledgerRequest)notice("ledgerError",err)}
-  finally{if(request===ledgerRequest)$("inspectLedger").disabled=false}
+  finally{if(request===ledgerRequest){$("inspectLedger").disabled=false;$("sampleLedger").disabled=false}}
 }
 function clearArtifact(){
   artifactRequest++;artifact=null;$("artifact").value="";$("artifactExpected").value="";
@@ -330,7 +336,7 @@ async function runManifest(compare){
       const file=$("expectedManifest").files[0];
       if(!file)throw new Error("Select a previously trusted manifest JSON file.");
       if(file.size>64*1024)throw new Error("Manifest exceeds 64 KiB.");
-      expected=validateManifest(JSON.parse(await file.text()));
+      expected=validateManifest(parseStrictJSON(await file.text(),{integerOnly:true,maxChars:64*1024}));
     }
     const observed=await buildManifest($("manifestArtifacts").files);
     renderManifest(compare?compareManifests(expected,observed):observed);
@@ -343,7 +349,7 @@ async function importWorld(){
   try{
     const file=$("worldReceipt").files[0];if(!file)throw new Error("Select an exported experiment.");
     if(file.size>256*1024)throw new Error("Experiment receipt exceeds 256 KiB.");
-    const decoded=JSON.parse(await file.text());
+    const decoded=parseStrictJSON(await file.text(),{maxChars:256*1024});
     const result=await replayVirtualReceipt(decoded);
     applyReplay(result);set("replayResult","Replay matched all recorded final cells, checksums and metrics.");
   }catch(err){notice("worldError",err)}
@@ -388,10 +394,11 @@ $("worldCanvas").addEventListener("click",ev=>{
   if(x<0||x>=world.width||y<0||y>=world.height)return;
   world=toggleCell(world,x,y);initial=copyWorld(world);history=[worldMetrics(world).population];renderWorld();
 });
-$("inspectLedger").addEventListener("click",inspectLedger);$("clearLedger").addEventListener("click",clearLedger);
+$("inspectLedger").addEventListener("click",()=>inspectLedger(false));$("sampleLedger").addEventListener("click",()=>inspectLedger(true));$("clearLedger").addEventListener("click",clearLedger);
 $("exportLedger").addEventListener("click",()=>{if(ledger)download("neuroswarm-maintenance-report.json",ledger)});
 $("hashArtifact").addEventListener("click",hashArtifact);$("clearArtifact").addEventListener("click",clearArtifact);
 $("exportArtifact").addEventListener("click",()=>{if(artifact)download("neuroswarm-service-evidence.json",artifact)});
 window.addEventListener("resize",()=>{if(page==="bench")plotBench();if(page==="lab")renderWorld()});
 window.addEventListener("pagehide",stopWorld);
 runBench();newWorld();withArchive(refreshArchive);
+

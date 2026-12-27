@@ -1,5 +1,5 @@
 // Deterministic, offline educational fixtures. No aircraft command interface.
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 export const BENCH_SCENARIOS = ["complete", "missing", "duplicate", "malformed"];
 export const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
 
@@ -165,4 +165,14 @@ export async function replayVirtualReceipt(receipt){
   if(!receipt.metrics||Object.keys(metrics).some(key=>receipt.metrics[key]!==metrics[key]))
     throw new Error("Replay metrics mismatch");
   return {initial,current,history};
+}
+
+
+// Descriptive statistics of the already-observed abstract cell populations.
+export function historySummary(history){
+  if(!Array.isArray(history)||history.length<1||history.length>2001||
+    history.some(n=>!Number.isSafeInteger(n)||n<0||n>10000))throw new Error("Invalid history");
+  let minimum=history[0],maximum=history[0],sum=0;
+  for(const n of history){minimum=Math.min(minimum,n);maximum=Math.max(maximum,n);sum+=n}
+  return {minimum,maximum,mean:sum/history.length,observations:history.length};
 }
